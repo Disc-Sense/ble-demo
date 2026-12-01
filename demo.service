@@ -1,0 +1,14 @@
+[Unit]
+Description=My Python Script
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /home/pi/full-demo.py
+WorkingDirectory=/home/pi
+User=pi
+Restart=on-failure
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
