@@ -21,7 +21,7 @@ RX_CHARACTERISTIC = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E'
 TX_CHARACTERISTIC = '6E400003-B5A3-F393-E0A9-E50E24DCCA9E'
 
 # Model Setup
-model = YOLO("runs/detect/disc5d/weights/best.pt")
+model = YOLO("ml/runs/detect/disc5d/weights/best.pt")
 camera = Picamera2()
 config = camera.create_video_configuration(
     main={"size": (640, 480), "format": "RGB888"},
