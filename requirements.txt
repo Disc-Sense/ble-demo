@@ -1,0 +1,7 @@
+bluezero
+opencv-python
+picamera2
+PyGObject
+spidev
+typing_extensions
+ultralytics
