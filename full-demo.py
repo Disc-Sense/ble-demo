@@ -75,6 +75,7 @@ class UARTDevice:
 
     @classmethod
     def uart_write(cls, value, options):
+        global state
         print('raw bytes:', value)
         print('With options:', options)
         print('Text value:', bytes(value).decode('utf-8'))
@@ -170,14 +171,16 @@ def cvMotorControl():
         cv2.destroyAllWindows()
 
 def manualMotorControl():
-    time.sleep(2.5)
-    update_angle(int(0.5*314.15))
-    time.sleep(2.5)
-    update_angle(int(314.15))
-    time.sleep(2.5)
-    update_angle(0)
-    time.sleep(2.5)
-    update_angle(int(0.5*314.15))
+    while(state == "start"):
+        time.sleep(2.5)
+        update_angle(int(0.5*314.15))
+        time.sleep(2.5)
+        update_angle(int(314.15))
+        time.sleep(2.5)
+        update_angle(0)
+        time.sleep(2.5)
+        update_angle(int(0.5*314.15))
+        time.sleep(10)
 
 
 if __name__ == '__main__':
