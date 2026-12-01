@@ -15,26 +15,39 @@ from bluezero import device
 from gi.repository import GLib
 import dbus
 
-# constants
+# constants for GATT server advertisement
 UART_SERVICE = '6E400001-B5A3-F393-E0A9-E50E24DCCA9E'
 RX_CHARACTERISTIC = '6E400002-B5A3-F393-E0A9-E50E24DCCA9E'
 TX_CHARACTERISTIC = '6E400003-B5A3-F393-E0A9-E50E24DCCA9E'
 
+# Global Vars
+state = "stop"
+
 # Model Setup
+# TODO: Integrate working model so motor angle gets updated based on bounding box location
+WIDTH = 640
+HEIGHT = 480
 model = YOLO("runs/detect/disc5d/weights/best.pt")
 camera = Picamera2()
 config = camera.create_video_configuration(
-    main={"size": (640, 480), "format": "RGB888"},
+    main={"size": (WIDTH, HEIGHT), "format": "RGB888"},
     buffer_count=4
 )
 camera.configure(config)
-camera.start()
+# camera.start()
 
 # SPI Setup
 spi = spidev.SpiDev()
 spi.open(0, 0)
 spi.max_speed_hz = 1_000
 spi.mode = 0
+
+# Function to Tell MCU to Update Motor Angle through SPI
+def update_angle(value: str | int):
+    angle = float(value)
+
+    angle_u16 = int(angle).to_bytes(2, byteorder="big")
+    spi.xfer2(list(angle_u16))
 
 class UARTDevice:
     tx_obj = None
@@ -65,17 +78,11 @@ class UARTDevice:
         print('raw bytes:', value)
         print('With options:', options)
         print('Text value:', bytes(value).decode('utf-8'))
+        state = bytes(value).decode('utf-8')
         cls.update_tx(value)
 
-# Function to Update Motor Angle through MCU
-def update_angle(value: str | int):
-    angle = float(value)
-    angle_label.config(text=f"Angle: {angle:.1f}")
-
-    angle_u16 = int(angle).to_bytes(2, byteorder="big")
-    spi.xfer2(list(angle_u16))
-
 def main(adapter_address):
+    # GATT Server Setup
     ble_uart = peripheral.Peripheral(adapter_address, local_name='BLE UART')
     ble_uart.add_service(srv_id=1, uuid=UART_SERVICE, primary=True)
     ble_uart.add_characteristic(srv_id=1, chr_id=1, uuid=RX_CHARACTERISTIC,
@@ -101,34 +108,18 @@ def main(adapter_address):
     ble_uart.dongle.pairabletimeout = dbus.UInt32(0)
     ble_uart.dongle.pairable = dbus.Boolean(False)
 
+    # Run Motor Control in Parallel to BLE
+    # TODO: Improve CV model so it's good enough to replace manualMotorControl with cvMotorControl
+    threading.Thread(target=manualMotorControl, args=(), daemon=True).start()
+
+    # Run the GATT Server
     ble_uart.publish()
 
-    # Motor Angle Control
-    global target_angle
+def cvMotorControl():
+
+    # Run the ML model 
     try:
-        while True:
-            data = client.recv(1024)
-
-            if not data:
-                break
-
-            print(f"[{address}] Received: {data.hex(' ')}")
-
-            if len(data) == 2:
-                value = int.from_bytes(data, "little")
-                update_angle(value)
-                with target_lock:
-                    target_angle = value
-            
-    except OSError as e:
-        print(f"[{address}] Error: {e}")
-    finally:
-        client.close()
-        print(f"[{address}] Client disconnected")
-
-    # Run the ML model
-    try:
-        while True:
+        while (state == "start"):
             frame = camera.capture_array()
             start = time.perf_counter()
 
@@ -146,6 +137,10 @@ def main(adapter_address):
                 confidence = float(box.conf[0])
 
                 x1, y1, x2, y2 = box.xyxy[0].tolist()
+
+                # Update Motor Angle Accordingly
+                # Input Arg big-endian uint16 in hundredths of a radian
+                update_angle(int((x1/WIDTH)*314.15))
 
                 print(
                     f"{model.names[class_id]} "
@@ -173,6 +168,16 @@ def main(adapter_address):
         camera.stop()
         camera.close()
         cv2.destroyAllWindows()
+
+def manualMotorControl():
+    time.sleep(2.5)
+    update_angle(int(0.5*314.15))
+    time.sleep(2.5)
+    update_angle(int(314.15))
+    time.sleep(2.5)
+    update_angle(0)
+    time.sleep(2.5)
+    update_angle(int(0.5*314.15))
 
 
 if __name__ == '__main__':
