@@ -27,7 +27,7 @@ state = "stop"
 # TODO: Integrate working model so motor angle gets updated based on bounding box location
 WIDTH = 640
 HEIGHT = 480
-model = YOLO("runs/detect/disc5d/weights/best.pt")
+model = YOLO("ml/runs/detect/disc5d/weights/best.pt")
 camera = Picamera2()
 config = camera.create_video_configuration(
     main={"size": (WIDTH, HEIGHT), "format": "RGB888"},
